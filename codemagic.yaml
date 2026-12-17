@@ -72,7 +72,7 @@ workflows:
             <key>CFBundleExecutable</key><string>Screenshot</string>
             <key>CFBundleIdentifier</key><string>com.example.screenshot</string>
             <key>CFBundleName</key><string>Screenshot</string>
-            <key>CFBundleDisplayName</key><string>Michael townley</string>
+            <key>CFBundleDisplayName</key><string>Skylo</string>
             <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict>
               <key>CFBundleIconFiles</key><array><string>Icon60</string></array>
             </dict></dict>
