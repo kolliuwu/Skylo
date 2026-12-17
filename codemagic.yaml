@@ -1,0 +1,96 @@
+workflows:
+  build-screenshot-ipa:
+    name: Build Screenshot IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    scripts:
+      - name: Build IPA
+        script: |
+          set -euo pipefail
+          test -f screenshot.png || { echo "screenshot.png is missing from the repo root"; exit 1; }
+
+          APP=Payload/Screenshot.app
+          mkdir -p "$APP"
+          cp screenshot.png "$APP/screenshot.png"
+
+          # Square icon, cropped from the center of the screenshot
+          W=$(sips -g pixelWidth screenshot.png | awk '/pixelWidth/{print $2}')
+          H=$(sips -g pixelHeight screenshot.png | awk '/pixelHeight/{print $2}')
+          S=$(( W < H ? W : H ))
+          sips -s format png -c $S $S screenshot.png --out square.png
+          for spec in "Icon60@2x:120" "Icon60@3x:180" "Icon76@2x~ipad:152" "Icon83.5@2x~ipad:167"; do
+            sips -z ${spec#*:} ${spec#*:} square.png --out "$APP/${spec%:*}.png"
+          done
+
+          cat > main.m <<'SRC'
+          #import <UIKit/UIKit.h>
+
+          @interface VC : UIViewController
+          @end
+          @implementation VC
+          - (void)viewDidLoad {
+              [super viewDidLoad];
+              UIImageView *v = [[UIImageView alloc] initWithFrame:self.view.bounds];
+              v.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+              v.contentMode = UIViewContentModeScaleAspectFit;
+              v.image = [UIImage imageNamed:@"screenshot.png"];
+              self.view.backgroundColor = UIColor.blackColor;
+              [self.view addSubview:v];
+          }
+          - (BOOL)prefersStatusBarHidden { return YES; }
+          - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+          @end
+
+          @interface AppDelegate : UIResponder <UIApplicationDelegate>
+          @property (strong, nonatomic) UIWindow *window;
+          @end
+          @implementation AppDelegate
+          - (BOOL)application:(UIApplication *)a didFinishLaunchingWithOptions:(NSDictionary *)o {
+              self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+              self.window.rootViewController = [VC new];
+              [self.window makeKeyAndVisible];
+              return YES;
+          }
+          @end
+
+          int main(int argc, char *argv[]) {
+              @autoreleasepool {
+                  return UIApplicationMain(argc, argv, nil, NSStringFromClass([AppDelegate class]));
+              }
+          }
+          SRC
+
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 \
+            -fobjc-arc -framework UIKit -framework Foundation \
+            main.m -o "$APP/Screenshot"
+
+          cat > "$APP/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key><string>Screenshot</string>
+            <key>CFBundleIdentifier</key><string>com.example.screenshot</string>
+            <key>CFBundleName</key><string>Screenshot</string>
+            <key>CFBundleDisplayName</key><string>Michael townley</string>
+            <key>CFBundleIcons</key><dict><key>CFBundlePrimaryIcon</key><dict>
+              <key>CFBundleIconFiles</key><array><string>Icon60</string></array>
+            </dict></dict>
+            <key>CFBundleIcons~ipad</key><dict><key>CFBundlePrimaryIcon</key><dict>
+              <key>CFBundleIconFiles</key><array><string>Icon60</string><string>Icon76</string><string>Icon83.5</string></array>
+            </dict></dict>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>MinimumOSVersion</key><string>14.0</string>
+            <key>LSRequiresIPhoneOS</key><true/>
+            <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+            <key>UILaunchScreen</key><dict/>
+            <key>UIStatusBarHidden</key><true/>
+          </dict>
+          </plist>
+          PLIST
+
+          zip -qr Screenshot.ipa Payload
+    artifacts:
+      - Screenshot.ipa
